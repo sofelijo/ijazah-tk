@@ -1,0 +1,185 @@
+// ============================================
+// Prisma Schema - Sistem Ijazah TK Multi-Tenant
+// ============================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// 1. TENANTS (Instansi TK)
+// ============================================
+model Tenant {
+  id               String    @id @default(uuid()) @db.Uuid
+  name             String    @db.VarChar(255)
+  npsn             String?   @unique @db.VarChar(20)
+  address          String?   @db.Text
+  phone            String?   @db.VarChar(20)
+  email            String?   @db.VarChar(255)
+  logoUrl          String?   @map("logo_url") @db.Text
+  headMasterName   String?   @map("head_master_name") @db.VarChar(255)
+  headMasterNip    String?   @map("head_master_nip") @db.VarChar(30)
+  subscriptionPlan String    @default("free") @map("subscription_plan") @db.VarChar(20)
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz
+
+  // Relations
+  users        User[]
+  templates    Template[]
+  students     Student[]
+  generateJobs GenerateJob[]
+  certificates Certificate[]
+
+  @@index([deletedAt])
+  @@map("tenants")
+}
+
+// ============================================
+// 2. USERS (Pengguna per Tenant)
+// ============================================
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  email        String    @db.VarChar(255)
+  passwordHash String    @map("password_hash") @db.Text
+  fullName     String    @map("full_name") @db.VarChar(255)
+  role         String    @default("operator") @db.VarChar(20)
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz
+
+  // Relations
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  generateJobs GenerateJob[]
+
+  @@unique([email, deletedAt])
+  @@index([tenantId])
+  @@index([email])
+  @@map("users")
+}
+
+// ============================================
+// 3. TEMPLATES (Template Ijazah)
+// ============================================
+model Template {
+  id                 String    @id @default(uuid()) @db.Uuid
+  tenantId           String    @map("tenant_id") @db.Uuid
+  name               String    @db.VarChar(255)
+  description        String?   @db.Text
+  backgroundImageUrl String?   @map("background_image_url") @db.Text
+  pageOrientation    String    @default("landscape") @map("page_orientation") @db.VarChar(10)
+  pageWidthMm        Decimal   @default(330) @map("page_width_mm") @db.Decimal(6, 2)
+  pageHeightMm       Decimal   @default(215) @map("page_height_mm") @db.Decimal(6, 2)
+  fieldsConfig       Json      @default("[]") @map("fields_config") @db.JsonB
+  isActive           Boolean   @default(true) @map("is_active")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt          DateTime? @map("deleted_at") @db.Timestamptz
+
+  // Relations
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  generateJobs GenerateJob[]
+  certificates Certificate[]
+
+  @@index([tenantId])
+  @@map("templates")
+}
+
+// ============================================
+// 4. STUDENTS (Data Siswa)
+// ============================================
+model Student {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  nisn         String?   @db.VarChar(20)
+  nis          String?   @db.VarChar(20)
+  fullName     String    @map("full_name") @db.VarChar(255)
+  birthPlace   String?   @map("birth_place") @db.VarChar(100)
+  birthDate    DateTime? @map("birth_date") @db.Date
+  gender       String?   @db.VarChar(1)
+  parentName   String?   @map("parent_name") @db.VarChar(255)
+  academicYear String?   @map("academic_year") @db.VarChar(20)
+  className    String?   @map("class_name") @db.VarChar(50)
+  extraData    Json      @default("{}") @map("extra_data") @db.JsonB
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz
+
+  // Relations
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  certificates Certificate[]
+
+  @@unique([tenantId, nisn, deletedAt])
+  @@index([tenantId])
+  @@index([tenantId, nisn])
+  @@map("students")
+}
+
+// ============================================
+// 5. GENERATE_JOBS (Riwayat Generate Massal)
+// ============================================
+model GenerateJob {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  templateId     String    @map("template_id") @db.Uuid
+  createdBy      String    @map("created_by") @db.Uuid
+  status         String    @default("pending") @db.VarChar(20)
+  totalCount     Int       @default(0) @map("total_count")
+  processedCount Int       @default(0) @map("processed_count")
+  failedCount    Int       @default(0) @map("failed_count")
+  errorLog       Json      @default("[]") @map("error_log") @db.JsonB
+  outputZipUrl   String?   @map("output_zip_url") @db.Text
+  startedAt      DateTime? @map("started_at") @db.Timestamptz
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  // Relations
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  template     Template      @relation(fields: [templateId], references: [id])
+  creator      User          @relation(fields: [createdBy], references: [id])
+  certificates Certificate[]
+
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@map("generate_jobs")
+}
+
+// ============================================
+// 6. CERTIFICATES (Sertifikat Individual + QR)
+// ============================================
+model Certificate {
+  id                String   @id @default(uuid()) @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  generateJobId     String   @map("generate_job_id") @db.Uuid
+  studentId         String   @map("student_id") @db.Uuid
+  templateId        String   @map("template_id") @db.Uuid
+  uniqueCode        String   @unique @map("unique_code") @db.VarChar(50)
+  certificateNumber String?  @map("certificate_number") @db.VarChar(100)
+  pdfUrl            String?  @map("pdf_url") @db.Text
+  issuedDate        DateTime @map("issued_date") @db.Date
+  studentSnapshot   Json     @map("student_snapshot") @db.JsonB
+  verifiedCount     Int      @default(0) @map("verified_count")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  // Relations
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  generateJob GenerateJob @relation(fields: [generateJobId], references: [id], onDelete: Cascade)
+  student     Student     @relation(fields: [studentId], references: [id])
+  template    Template    @relation(fields: [templateId], references: [id])
+
+  @@index([tenantId])
+  @@index([uniqueCode])
+  @@index([studentId])
+  @@index([generateJobId])
+  @@map("certificates")
+}

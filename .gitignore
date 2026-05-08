@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Environment
+.env
+.env.local
+.env.production
+
+# Build output
+dist/
+.next/
+out/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Uploads & generated files
+uploads/
+generated/
+*.zip
+
+# Turbo
+.turbo/
+
+# Docker volumes
+postgres_data/
+redis_data/
+minio_data/
+
+# Coverage
+coverage/
